@@ -1,0 +1,32 @@
+name: Build Windows app
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - name: Compile
+        shell: powershell
+        run: .\build.ps1
+      - name: Check preset logic and native struct sizes
+        shell: powershell
+        run: |
+          $p = Start-Process -FilePath '.\Display Selector.exe' -ArgumentList '--logic-test logic-test.txt' -PassThru -Wait
+          if ($p.ExitCode -ne 0) { throw 'Logic checks failed' }
+          Get-Content -LiteralPath '.\logic-test.txt'
+      - name: Package portable app
+        shell: powershell
+        run: |
+          New-Item -ItemType Directory -Path dist | Out-Null
+          Copy-Item -LiteralPath 'Display Selector.exe','README.md','LICENSE','install.ps1' -Destination dist
+          Copy-Item -LiteralPath docs -Destination dist -Recurse
+          Compress-Archive -Path '.\dist\*' -DestinationPath 'Display-Selector-Windows-x64.zip'
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: Display-Selector-Windows-x64
+          path: Display-Selector-Windows-x64.zip

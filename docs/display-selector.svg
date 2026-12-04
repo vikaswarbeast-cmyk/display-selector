@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="360" viewBox="0 0 1080 360" role="img" aria-labelledby="title desc">
+<title id="title">Display Selector: only the screens you choose</title><desc id="desc">Three illustrated presets: checked desk monitors, a checked TV, and a checked virtual display for streaming.</desc>
+<rect width="1080" height="360" rx="20" fill="#101a2c"/>
+<g font-family="Segoe UI,Arial,sans-serif" fill="#f4f8ff"><text x="40" y="55" font-size="27" font-weight="700">Take back your desktop.</text><text x="40" y="87" font-size="17" fill="#b6c8e1">Choose your screens. Save a preset. Undo automatically if the picture disappears.</text></g>
+<g fill="#1a2b45" stroke="#344c6b"><rect x="38" y="119" width="320" height="204" rx="14"/><rect x="380" y="119" width="320" height="204" rx="14"/><rect x="722" y="119" width="320" height="204" rx="14"/></g>
+<g stroke="#75bdff" stroke-width="5" fill="none"><rect x="106" y="159" width="103" height="69" rx="5"/><path d="M157 228v17m-28 0h56"/><rect x="226" y="175" width="77" height="53" rx="5"/><path d="M264 228v17m-21 0h42"/><rect x="446" y="153" width="187" height="95" rx="6"/><path d="M470 248l-12 13m152-13l12 13"/><rect x="810" y="145" width="140" height="113" rx="12"/><path d="M867 246h26"/></g>
+<g fill="#76e6bf" font-family="Segoe UI,Arial,sans-serif" font-size="20" font-weight="600"><text x="111" y="294">✓ PC monitors</text><text x="483" y="294">✓ TV only</text><text x="792" y="294">✓ Virtual display</text></g>
+</svg>
