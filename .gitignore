@@ -8,6 +8,9 @@ self-test*.txt
 rollback-test*.txt
 *.error
 presets.json
+presets-backup-*.json
+mode-cache.json
+*-modes*.json
 last-physical.json
 generation.txt
 recovery/

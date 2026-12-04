@@ -15,6 +15,7 @@ Display Selector is a small Windows utility for switching between a desk setup, 
 ## What it does
 
 - **Checkbox control:** activate exactly the screens you select. Multiple checked screens use an extended desktop.
+- **Independent display settings:** every screen has separate resolution and editable refresh-rate controls. Pick a reported rate or type a whole-number Hz value; Windows validates it when you apply.
 - **Your own presets:** configure PC monitors, TV-only and iPad/virtual-display presets for your hardware, main-screen choice, resolution and refresh rate.
 - **TV gaming:** switch to the TV alone, then open your game there. Supported resolution and refresh rate depend on your TV, GPU and cable.
 - **Moonlight mode:** switch to an existing virtual display and optionally restore your previous physical layout when the stream ends.
@@ -29,6 +30,10 @@ Display Selector is a small Windows utility for switching between a desk setup, 
 3. Check the screens you want, select the main screen, and click **Apply selected screens**. Click **Keep these screens** if the picture looks right.
 
 To configure presets, set the checkboxes and modes, click **Save preset…**, and choose **PC monitors**, **TV only**, or **iPad only**. Saving a preset does not change the current display layout. If a preset cannot recognize your TV or virtual display automatically, configure it this way once.
+
+Each resolution menu has its own refresh-rate list for that screen. Active screens use driver-reported modes; inactive screens use their EDID/DisplayID detailed timings and locally cached driver modes. Changing one screen's Hz does not change another's. Editable rates are not limited to a fixed 60/120 Hz list or a 240 Hz ceiling. An advertised or typed rate still has to pass Windows validation for the connected GPU, cable and selected resolution.
+
+For the recognized LG desk setup, the default PC preset uses the 32-inch screen as main at 2560×1440 / 165 Hz and the 24-inch screen extended at 1920×1080 / 144 Hz. Saved presets can override these settings.
 
 For iPad/Moonlight: select the virtual screen, apply, connect Moonlight to the host's Desktop, and choose **Keep these screens** from the stream before the countdown expires. Sunshine must already be configured to capture the active screen. This app does not install a virtual display driver or change Sunshine's configuration.
 
@@ -73,7 +78,7 @@ Start-Process '.\Display Selector.exe' -ArgumentList '--logic-test logic-test.tx
 Start-Process '.\Display Selector.exe' -ArgumentList '--self-test self-test.txt' -Wait
 ```
 
-The first command checks generic preset selection, serialization, session parsing and native structure sizes. The second requires an interactive Windows desktop and validates available display combinations without applying them. GitHub Actions builds the app and runs the hardware-independent checks.
+The first command checks generic preset selection, serialization, session parsing, native structure sizes, high-refresh EDID/DisplayID timing parsing and independent refresh lists. The second requires an interactive Windows desktop and validates available display combinations without applying them. GitHub Actions builds the app and runs the hardware-independent checks.
 
 ## Privacy and contributing
 

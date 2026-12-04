@@ -43,6 +43,8 @@ namespace DisplaySelector {
     if(args.Length>0&&args[0]=="--undo-watchdog"){Watchdog(args[1],args[2],int.Parse(args[3]));return 0;}
     if(args.Length>0&&args[0]=="--watch-moonlight"){WatchMoonlight(Store.Load<WatchRequest>(args[1]));return 0;}
     if(args.Length>0&&args[0]=="--inspect"){File.WriteAllText(args[1],new JavaScriptSerializer().Serialize(Native.Screens()));return 0;}
+    if(args.Length>0&&args[0]=="--list-modes"){File.WriteAllText(args[1],new JavaScriptSerializer().Serialize(Native.Screens().Where(s=>s.Available).Select(s=>new{Screen=s,Modes=DisplayModes.Get(s)}).ToArray()));return 0;}
+    if(args.Length>0&&args[0]=="--configure-pc-preset"){ConfigurePcPreset(args[1]);return 0;}
     if(args.Length>0&&args[0]=="--self-test"){SelfTest(args[1]);return 0;}
     if(args.Length>0&&args[0]=="--logic-test"){LogicTest(args[1]);return 0;}
     if(args.Length>0&&args[0]=="--test-rollback"){TestRollback(args[1]);return 0;}
@@ -119,7 +121,23 @@ namespace DisplaySelector {
    bool rejected=false;try{Presets.ValidateSaved(new SavedPreset{Screens=new[]{new ScreenChoice{Id="missing"}},MainScreen="missing"},all);}catch(InvalidOperationException){rejected=true;}if(!rejected)throw new Exception("Disconnected preset was accepted.");
    rejected=false;try{Presets.ValidateSaved(new SavedPreset{Screens=new[]{new ScreenChoice{Id=monitor.Id}},MainScreen="missing"},all);}catch(InvalidOperationException){rejected=true;}if(!rejected)throw new Exception("Missing primary was accepted.");
    if(SessionCount("New streaming session started [active sessions: 2]\nCLIENT CONNECTED\nCLIENT DISCONNECTED")!=1||SessionCount("CLIENT CONNECTED\nCLIENT DISCONNECTED")!=0)throw new Exception("Session lifecycle parsing failed.");
-   File.WriteAllText(result,"PASS: generic PC/TV/virtual preset mapping, saved preset serialization, missing-screen checks, session lifecycle and native ABI sizes.");
+   var fixture=new byte[256];fixture[126]=1;fixture[128]=0x70;fixture[129]=0x12;fixture[130]=23;fixture[133]=3;fixture[135]=20;
+   int o=136,clock=67948-1;fixture[o]=(byte)clock;fixture[o+1]=(byte)(clock>>8);fixture[o+2]=(byte)(clock>>16);PutU16(fixture,o+4,2559);PutU16(fixture,o+6,159);PutU16(fixture,o+12,1439);PutU16(fixture,o+14,73);Checksum(fixture,0);Checksum(fixture,128);
+   var parsed=DisplayModes.ParseEdid(fixture,"test-displayid");if(!parsed.Any(c=>c.Width==2560&&c.Height==1440&&c.Hz==165))throw new Exception("DisplayID high-refresh timing was not detected.");
+   var cta=new byte[256];cta[126]=1;cta[128]=2;cta[130]=4;o=132;clock=35640;cta[o]=(byte)clock;cta[o+1]=(byte)(clock>>8);cta[o+2]=128;cta[o+3]=24;cta[o+4]=0x71;cta[o+5]=56;cta[o+6]=45;cta[o+7]=0x40;Checksum(cta,0);Checksum(cta,128);
+   var ctaModes=DisplayModes.ParseEdid(cta,"test-cta");if(!ctaModes.Any(c=>c.Width==1920&&c.Height==1080&&c.Hz==144))throw new Exception("CTA 144 Hz timing was not detected.");
+   if(!DisplayModes.Rates(parsed,2560,1440).SequenceEqual(new[]{165})||!DisplayModes.Rates(ctaModes,1920,1080).SequenceEqual(new[]{144}))throw new Exception("Per-screen refresh rates were mixed.");
+   if(DisplayModes.ParseEdid(new byte[7],"truncated").Length!=0)throw new Exception("Truncated EDID was accepted.");fixture[140]^=1;if(DisplayModes.ParseEdid(fixture,"bad-checksum").Length!=0)throw new Exception("Invalid EDID checksum was accepted.");
+   File.WriteAllText(result,"PASS: preset mapping, serialization, missing-screen checks, session lifecycle, native ABI, 165 Hz DisplayID and 144 Hz CTA timings, independent refresh lists, malformed EDID rejection.");
+  }
+  static void PutU16(byte[] bytes,int o,int value){bytes[o]=(byte)value;bytes[o+1]=(byte)(value>>8);}
+  static void Checksum(byte[] bytes,int start){int sum=0;for(int i=start;i<start+127;i++)sum+=bytes[i];bytes[start+127]=(byte)((256-(sum&255))&255);}
+  static void ConfigurePcPreset(string result){
+   var screens=Native.Screens();var main=screens.First(s=>s.Available&&Native.Kind(s.Id)==Native.MainId);var second=screens.First(s=>s.Available&&Native.Kind(s.Id)==Native.SecondId);
+   var choices=new[]{new ScreenChoice{Id=main.Id,Width=2560,Height=1440,Hz=165},new ScreenChoice{Id=second.Id,Width=1920,Height=1080,Hz=144}};
+   foreach(var choice in choices)if(!DisplayModes.Get(screens.First(s=>s.Id==choice.Id)).Any(c=>c.Width==choice.Width&&c.Height==choice.Height&&c.Hz==choice.Hz))throw new InvalidOperationException("The requested PC refresh rate was not found in the monitor timings.");
+   Native.Validate(Native.Build(choices,main.Id));string path=Path.Combine(Store.Root,"presets.json");if(File.Exists(path))File.Copy(path,Path.Combine(Store.Root,"presets-backup-"+DateTime.Now.ToString("yyyyMMdd-HHmmssfff")+".json"));
+   Presets.Save("pc",new SavedPreset{Screens=choices,MainScreen=main.Id,ReturnAfterMoonlight=false});File.WriteAllText(result,"Saved PC monitors: 32-inch main at 2560x1440 / 165 Hz; 24-inch extended at 1920x1080 / 144 Hz. TV and virtual display excluded. Active layout unchanged.");
   }
  }
  public sealed class SelectorForm : Form {
@@ -136,11 +154,11 @@ namespace DisplaySelector {
   [DllImport("user32.dll")]static extern bool RegisterHotKey(IntPtr handle,int id,uint modifiers,uint key);
   [DllImport("user32.dll")]static extern bool UnregisterHotKey(IntPtr handle,int id);
   public SelectorForm(){
-   Text="Display Selector";ClientSize=new Size(840,780);MinimumSize=new Size(820,800);StartPosition=FormStartPosition.CenterScreen;Font=new Font("Segoe UI",10);BackColor=Color.FromArgb(244,246,250);Icon=SystemIcons.Application;
+   Text="Display Selector";ClientSize=new Size(900,820);MinimumSize=new Size(880,840);StartPosition=FormStartPosition.CenterScreen;Font=new Font("Segoe UI",10);BackColor=Color.FromArgb(244,246,250);Icon=SystemIcons.Application;
    var layout=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=1,RowCount=9,Padding=new Padding(24)};
    layout.RowStyles.Add(new RowStyle(SizeType.Absolute,48));layout.RowStyles.Add(new RowStyle(SizeType.Absolute,40));layout.RowStyles.Add(new RowStyle(SizeType.Absolute,48));layout.RowStyles.Add(new RowStyle(SizeType.Percent,100));layout.RowStyles.Add(new RowStyle(SizeType.Absolute,44));layout.RowStyles.Add(new RowStyle(SizeType.Absolute,36));layout.RowStyles.Add(new RowStyle(SizeType.Absolute,48));layout.RowStyles.Add(new RowStyle(SizeType.Absolute,60));layout.RowStyles.Add(new RowStyle(SizeType.Absolute,24));Controls.Add(layout);
    layout.Controls.Add(new Label{Text="Choose your screens",Font=new Font("Segoe UI Semibold",20),AutoSize=true},0,0);
-   layout.Controls.Add(new Label{Text="Only checked screens will be on. Multiple checked screens are extended.",Dock=DockStyle.Fill},0,1);
+   layout.Controls.Add(new Label{Text="Only checked screens will be on. Set resolution and Hz separately for each screen.",Dock=DockStyle.Fill},0,1);
    var presets=new FlowLayoutPanel{Dock=DockStyle.Fill};presets.Controls.Add(Btn("PC monitors",delegate{Preset("pc");}));presets.Controls.Add(Btn("TV only",delegate{Preset("tv");}));presets.Controls.Add(Btn("iPad only",delegate{Preset("ipad");}));presets.Controls.Add(Btn("Save preset…",delegate{SavePreset();}));presets.Controls.Add(Btn("Refresh",delegate{RefreshScreens();}));layout.Controls.Add(presets,0,2);
    rows.Dock=DockStyle.Fill;rows.FlowDirection=FlowDirection.TopDown;rows.WrapContents=false;rows.AutoScroll=true;layout.Controls.Add(rows,0,3);
    var main=new FlowLayoutPanel{Dock=DockStyle.Fill};main.Controls.Add(new Label{Text="Main screen",AutoSize=true,Margin=new Padding(3,8,12,3)});primary.DropDownStyle=ComboBoxStyle.DropDownList;primary.Width=470;main.Controls.Add(primary);layout.Controls.Add(main,0,4);
@@ -223,12 +241,30 @@ namespace DisplaySelector {
    }catch(Exception ex){Store.Log("UI refresh: "+ex.Message);}
   }
   sealed class ScreenRow {
-   public ScreenInfo Info;public Panel Panel;public CheckBox Check;readonly ComboBox mode=new ComboBox();readonly Label indicator=new Label();readonly Dictionary<string,ScreenChoice> modes=new Dictionary<string,ScreenChoice>();
-   public ScreenRow(ScreenInfo info){Info=info;Panel=new Panel{Width=735,Height=56,BackColor=Color.White,Margin=new Padding(0,0,0,8)};Check=new CheckBox{Text=info.Name,Checked=info.Active,Enabled=info.Available,Location=new Point(12,15),AutoSize=true,Width=340};Panel.Controls.Add(Check);mode.DropDownStyle=ComboBoxStyle.DropDownList;mode.Location=new Point(383,13);mode.Width=265;Panel.Controls.Add(mode);indicator.Location=new Point(658,18);indicator.AutoSize=true;UpdateIndicator(info);Panel.Controls.Add(indicator);AddMode(Native.CurrentChoice(info));AddMode(Native.DefaultChoice(info));if(info.IsTelevision){AddMode(new ScreenChoice{Id=info.Id,Width=3840,Height=2160,Hz=120});AddMode(new ScreenChoice{Id=info.Id,Width=3840,Height=2160,Hz=60});}AddMode(new ScreenChoice{Id=info.Id,Width=1920,Height=1080,Hz=60});mode.SelectedIndex=0;mode.Enabled=info.Available;}
-   void AddMode(ScreenChoice c){string text=c.Width+" × "+c.Height+" · "+c.Hz+" Hz";if(modes.ContainsKey(text))return;modes[text]=c;mode.Items.Add(text);}
-   public ScreenChoice Choice(){return modes[(string)mode.SelectedItem];}
-   public void SetChoice(ScreenChoice c){AddMode(c);mode.SelectedItem=c.Width+" × "+c.Height+" · "+c.Hz+" Hz";}
-   public void UpdateIndicator(ScreenInfo s){indicator.Text=s==null||!s.Available?"Unplugged":s.Active?"On":"Off";indicator.ForeColor=s!=null&&s.Active?Color.ForestGreen:Color.DimGray;}
+   public ScreenInfo Info;public Panel Panel;public CheckBox Check;
+   readonly ComboBox resolution=new ComboBox(),rate=new ComboBox();readonly Label indicator=new Label(),current=new Label();readonly List<ScreenChoice> modes=new List<ScreenChoice>();bool updating;
+   sealed class Resolution {public int Width,Height;public override string ToString(){return Width+" × "+Height;}}
+   public ScreenRow(ScreenInfo info){
+    Info=info;modes.AddRange(DisplayModes.Get(info));Panel=new Panel{Width=795,Height=76,BackColor=Color.White,Margin=new Padding(0,0,0,8)};
+    Check=new CheckBox{Text=info.Name,Checked=info.Active,Enabled=info.Available,Location=new Point(12,16),AutoSize=true,Width=320};Panel.Controls.Add(Check);
+    current.Location=new Point(12,43);current.AutoSize=true;current.Font=new Font("Segoe UI",8);current.ForeColor=Color.DimGray;Panel.Controls.Add(current);
+    Panel.Controls.Add(new Label{Text="Resolution",AutoSize=true,Location=new Point(345,5),Font=new Font("Segoe UI",8)});
+    resolution.DropDownStyle=ComboBoxStyle.DropDownList;resolution.Location=new Point(345,27);resolution.Width=215;resolution.Enabled=info.Available;Panel.Controls.Add(resolution);
+    Panel.Controls.Add(new Label{Text="Refresh rate (Hz)",AutoSize=true,Location=new Point(580,5),Font=new Font("Segoe UI",8)});
+    rate.DropDownStyle=ComboBoxStyle.DropDown;rate.Location=new Point(580,27);rate.Width=110;rate.Enabled=info.Available;Panel.Controls.Add(rate);
+    indicator.Location=new Point(710,34);indicator.AutoSize=true;Panel.Controls.Add(indicator);UpdateIndicator(info);
+    resolution.SelectedIndexChanged+=delegate{if(!updating)FillRates(false,0);};SetChoice(Native.CurrentChoice(info));
+   }
+   public ScreenChoice Choice(){var size=resolution.SelectedItem as Resolution;int hz;if(size==null||!int.TryParse(rate.Text.Trim(),out hz)||hz<1)throw new InvalidOperationException("Enter a positive whole-number Hz value for "+Info.Name+", such as 144 or 165.");return new ScreenChoice{Id=Info.Id,Width=size.Width,Height=size.Height,Hz=hz};}
+   void FillRates(bool custom,int wanted){
+    var size=resolution.SelectedItem as Resolution;if(size==null)return;if(wanted<1&&!int.TryParse(rate.Text,out wanted))wanted=Native.DefaultChoice(Info).Hz;
+    var values=DisplayModes.Rates(modes,size.Width,size.Height);rate.Items.Clear();foreach(int hz in values)rate.Items.Add(hz.ToString());
+    int selected=custom||values.Contains(wanted)||values.Length==0?wanted:values.OrderBy(v=>Math.Abs((long)v-wanted)).First();rate.Text=selected.ToString();
+   }
+   public void SetChoice(ScreenChoice c){
+    updating=true;try{if(!modes.Any(m=>m.Width==c.Width&&m.Height==c.Height&&m.Hz==c.Hz))modes.Add(c);resolution.Items.Clear();foreach(var group in modes.GroupBy(m=>m.Width+"x"+m.Height).Select(g=>g.First()).OrderByDescending(m=>(long)m.Width*m.Height))resolution.Items.Add(new Resolution{Width=group.Width,Height=group.Height});resolution.SelectedItem=resolution.Items.Cast<Resolution>().First(r=>r.Width==c.Width&&r.Height==c.Height);FillRates(true,c.Hz);}finally{updating=false;}
+   }
+   public void UpdateIndicator(ScreenInfo s){indicator.Text=s==null||!s.Available?"Unplugged":s.Active?"On":"Off";indicator.ForeColor=s!=null&&s.Active?Color.ForestGreen:Color.DimGray;current.Text=s!=null&&s.Active?"Current: "+s.Width+" × "+s.Height+" · "+s.Hz.ToString("0.##")+" Hz":"Currently off";}
   }
  }
 }

@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.1.0 — 2026-12-04
+
+- Replace the short combined mode menu with separate resolution and editable Hz controls for every screen.
+- Enumerate active displays' driver modes and retain them per screen for use while inactive.
+- Read inactive monitors' EDID, CTA detailed timings and DisplayID Type I/VII timings, including 165 Hz and 144 Hz modes.
+- Remove the fixed 240 Hz application limit. Windows still validates requested modes.
+- Update the recognized LG desk defaults to 32-inch main at 1440p/165 Hz and 24-inch extended at 1080p/144 Hz.
+- Add regression checks for high-refresh timing parsing, independent rate lists and malformed monitor data.
+
 ## 1.0.0 — 2026-12-04
 
 - Choose exactly which Windows displays stay active using checkboxes.

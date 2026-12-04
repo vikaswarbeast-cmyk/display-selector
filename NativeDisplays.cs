@@ -92,13 +92,21 @@ namespace DisplaySelector {
   }
   public static ScreenChoice DefaultChoice(ScreenInfo s){
    int w=1920,h=1080,hz=60;
-   switch(Kind(s.Id)){case MainId:w=2560;h=1440;hz=120;break;case TvId:w=2560;h=1440;hz=120;break;case IpadId:w=2388;h=1668;hz=120;break;default:
+   switch(Kind(s.Id)){case MainId:w=2560;h=1440;hz=165;break;case SecondId:w=1920;h=1080;hz=144;break;case TvId:w=2560;h=1440;hz=120;break;case IpadId:w=2388;h=1668;hz=120;break;default:
     if(s.Active&&s.Width>0&&s.Height>0){w=s.Width;h=s.Height;hz=(int)Math.Round(s.Hz);}
     else{try{var p=Capture(1).Paths.First(v=>v.Target.Available&&Key(v)==s.Id);var preferred=new PreferredMode();preferred.Header=new Header{Type=3,Size=(uint)Marshal.SizeOf(typeof(PreferredMode)),Adapter=p.Target.Adapter,Id=p.Target.Id};if(PreferredInfo(ref preferred)==0&&preferred.Width>=640&&preferred.Height>=480){w=(int)preferred.Width;h=(int)preferred.Height;if(preferred.Signal.VSync.D>0)hz=(int)Math.Round((double)preferred.Signal.VSync.N/preferred.Signal.VSync.D);}}catch{}}
     break;}
    return new ScreenChoice{Id=s.Id,Width=w,Height=h,Hz=hz};
   }
   public static ScreenChoice CurrentChoice(ScreenInfo s){return s.Active?new ScreenChoice{Id=s.Id,Width=s.Width,Height=s.Height,Hz=(int)Math.Round(s.Hz)}:DefaultChoice(s);}
+  public static ScreenChoice[] DriverModes(ScreenInfo screen){
+   // An inactive GDI source can expose a different monitor's modes. Only query
+   // the driver when CCD confirms this exact screen is attached to that source.
+   if(!screen.Active)return new ScreenChoice[0];
+   var result=new List<ScreenChoice>();
+   for(int i=0;i<16384;i++){var mode=new GdiMode{Size=(ushort)Marshal.SizeOf(typeof(GdiMode))};if(!EnumDisplaySettingsEx(screen.GdiName,i,ref mode,0))break;if(mode.BitsPerPixel!=32||mode.Width<640||mode.Height<480||mode.Frequency<=1||(mode.DisplayFlags&2)!=0)continue;result.Add(new ScreenChoice{Id=screen.Id,Width=(int)mode.Width,Height=(int)mode.Height,Hz=(int)mode.Frequency});}
+   return result.GroupBy(c=>c.Width+"x"+c.Height+"@"+c.Hz).Select(g=>g.First()).ToArray();
+  }
   public static DisplayPlan Build(ScreenChoice[] choices,string primary){
    if(choices==null||choices.Length==0)throw new InvalidOperationException("Check at least one screen.");
    if(choices.Select(c=>c.Id).Distinct().Count()!=choices.Length)throw new InvalidOperationException("A screen can only be selected once.");
@@ -110,7 +118,7 @@ namespace DisplaySelector {
    foreach(var c in ordered){var a=available.Where(p=>Key(p)==c.Id&&(p.Flags&1)!=0).ToArray();if(a.Length>0)reserved[c.Id]=SourceKey(a[0]);}
    var used=new HashSet<string>();var paths=new List<Path>();byte[] modes=new byte[ordered.Length*64];int positionX=0;
    for(int i=0;i<ordered.Length;i++){
-    var c=ordered[i];if(c.Width<640||c.Height<480||c.Hz<24||c.Hz>240)throw new InvalidOperationException("Invalid display mode.");
+    var c=ordered[i];if(c.Width<640||c.Height<480||c.Hz<1)throw new InvalidOperationException("Invalid display mode.");
     var candidates=available.Where(p=>Key(p)==c.Id).OrderBy(p=>(p.Flags&1)!=0?0:1).ToArray();
     if(candidates.Length==0)throw new InvalidOperationException("A selected screen is disconnected. Refresh and check its cable or power.");
     var viable=candidates.Where(p=>!used.Contains(SourceKey(p))&&!reserved.Any(r=>r.Key!=c.Id&&r.Value==SourceKey(p))).ToArray();
